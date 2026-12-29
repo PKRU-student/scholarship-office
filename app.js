@@ -2,8 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "uni_scholarship_office_v1";
-  const ACCESS_PASSCODE = "1223";
-  const AUTH_SESSION_KEY = "scholarship_app_unlocked_v1";
+  const AUTH_PIN_KEY = "scholarship_app_pin_v1";
 
   // ---------- Date & Formatting Helpers ----------
   function pad2(n) {
@@ -214,6 +213,156 @@
     }
   }
 
+  let cloudPollTimer = null;
+  let cloudSyncInFlight = false;
+
+  function setCloudStatus(mode, text) {
+    if (el.cloudSyncStatus) {
+      el.cloudSyncStatus.className = `cloud-sync-pill ${mode || "offline"}`;
+    }
+    if (el.cloudSyncText) {
+      el.cloudSyncText.textContent = text || "";
+    }
+  }
+
+  async function cloudExec(taskFn, errLabel = "ไม่สามารถซิงก์กับ Supabase ได้") {
+    if (!window.SupabaseSync || !window.SupabaseSync.isConnected()) return true;
+    setCloudStatus("syncing", "กำลังซิงก์ Supabase...");
+    try {
+      await taskFn();
+      const now = new Date();
+      setCloudStatus("online", `ออนไลน์ • ซิงก์ ${pad2(now.getHours())}:${pad2(now.getMinutes())}`);
+      return true;
+    } catch (err) {
+      console.error("Supabase sync error:", err);
+      setCloudStatus("error", "ซิงก์ไม่สำเร็จ");
+      showToast(`${errLabel}: ${err?.message || "กรุณาลองใหม่"}`, "error");
+      return false;
+    }
+  }
+
+  async function syncFromCloud({ silent = false } = {}) {
+    if (!window.SupabaseSync || !window.SupabaseSync.isConnected() || cloudSyncInFlight) return false;
+    cloudSyncInFlight = true;
+    if (!silent) setCloudStatus("syncing", "กำลังดึงข้อมูลล่าสุด...");
+    try {
+      const cloud = await window.SupabaseSync.fetchAllData();
+      const cloudIsEmpty = cloud.transactions.length === 0 && cloud.funds.length === 0;
+      const localHasRealData = !state.isSampleData && (state.transactions.length > 0 || state.funds.length > 0);
+      if (cloudIsEmpty && localHasRealData) {
+        const localFiles = window.FilesDB ? await window.FilesDB.listAllFiles() : filesCache;
+        await window.SupabaseSync.replaceAllCloudData(state, localFiles);
+        const now = new Date();
+        setCloudStatus("online", `ออนไลน์ • ซิงก์ ${pad2(now.getHours())}:${pad2(now.getMinutes())}`);
+        if (!silent) showToast("ส่งข้อมูลในเครื่องขึ้น Supabase เรียบร้อยแล้ว");
+        return true;
+      }
+
+      if (localHasRealData) {
+        try {
+          localStorage.setItem(`${STORAGE_KEY}_backup`, JSON.stringify(state));
+        } catch {}
+      }
+
+      const oldBlobs = new Map(filesCache.map((f) => [f.id, f.blob]));
+      state = {
+        officeName: cloud.officeName || state.officeName || "ระบบบัญชีทุนการศึกษา",
+        orgSub: cloud.orgSub ?? state.orgSub ?? "",
+        isSampleData: false,
+        funds: cloud.funds,
+        accounts: cloud.accounts.length ? cloud.accounts : getDefaultAccounts(),
+        transactions: cloud.transactions
+      };
+      saveState();
+      filesCache = cloud.files.map((f) => ({
+        ...f,
+        blob: oldBlobs.get(f.id) || null
+      }));
+      renderAll();
+      const now = new Date();
+      setCloudStatus("online", `ออนไลน์ • ซิงก์ ${pad2(now.getHours())}:${pad2(now.getMinutes())}`);
+      if (!silent) showToast("ดึงข้อมูลล่าสุดจาก Supabase แล้ว");
+      return true;
+    } catch (err) {
+      console.error("Cloud fetch error:", err);
+      setCloudStatus("error", "เชื่อมต่อขัดข้อง");
+      if (!silent) showToast(`ดึงข้อมูลไม่สำเร็จ: ${err?.message || ""}`, "error");
+      return false;
+    } finally {
+      cloudSyncInFlight = false;
+    }
+  }
+
+  async function pushLocalStateToCloud({ confirmFirst = true } = {}) {
+    if (!window.SupabaseSync || !window.SupabaseSync.isConnected()) {
+      showToast("ยังไม่ได้เชื่อมต่อ Supabase", "error");
+      return false;
+    }
+    if (confirmFirst && !confirm(`ต้องการส่งข้อมูลในเครื่อง (${state.transactions.length} รายการ และ ${filesCache.length} ไฟล์) ขึ้นไปแทนที่บน Supabase หรือไม่?`)) {
+      return false;
+    }
+    const allLocalFiles = window.FilesDB ? await window.FilesDB.listAllFiles() : filesCache;
+    return await cloudExec(
+      () => window.SupabaseSync.replaceAllCloudData(state, allLocalFiles),
+      "ส่งข้อมูลขึ้น Supabase ไม่สำเร็จ"
+    );
+  }
+
+  function startCloudAutoSync() {
+    if (!window.SupabaseSync || !window.SupabaseSync.isConnected()) return;
+    window.SupabaseSync.subscribeSyncBroadcast(
+      () => syncFromCloud({ silent: true }),
+      (status) => {
+        if (status === "SUBSCRIBED") {
+          const now = new Date();
+          setCloudStatus("online", `ออนไลน์ • ซิงก์ ${pad2(now.getHours())}:${pad2(now.getMinutes())}`);
+        }
+      }
+    );
+    if (cloudPollTimer) clearInterval(cloudPollTimer);
+    cloudPollTimer = setInterval(() => {
+      if (!document.hidden && window.SupabaseSync && window.SupabaseSync.isConnected()) {
+        syncFromCloud({ silent: true });
+      }
+    }, 25000);
+  }
+
+  async function syncAfterUnlock() {
+    if (!window.SupabaseSync || !window.SupabaseSync.isConnected()) return;
+    setCloudStatus("syncing", "กำลังเชื่อมต่อข้อมูลกลาง...");
+    try {
+      const localFiles = window.FilesDB ? await window.FilesDB.listAllFiles() : [];
+      const cloud = await window.SupabaseSync.fetchAllData();
+      const cloudIsEmpty = cloud.transactions.length === 0 && cloud.funds.length === 0;
+      const localHasRealData = !state.isSampleData && (state.transactions.length > 0 || state.funds.length > 0 || localFiles.length > 0);
+
+      if (cloudIsEmpty && localHasRealData) {
+        await window.SupabaseSync.replaceAllCloudData(state, localFiles);
+        filesCache = localFiles;
+        showToast("ส่งข้อมูลเดิมในเครื่องขึ้น Supabase เรียบร้อยแล้ว");
+      } else {
+        state = {
+          officeName: cloud.officeName || "ระบบบัญชีทุนการศึกษา",
+          orgSub: cloud.orgSub ?? "",
+          isSampleData: false,
+          funds: cloud.funds,
+          accounts: cloud.accounts.length ? cloud.accounts : getDefaultAccounts(),
+          transactions: cloud.transactions
+        };
+        saveState();
+        filesCache = cloud.files;
+      }
+      renderAll();
+      const now = new Date();
+      setCloudStatus("online", `ออนไลน์ • ซิงก์ ${pad2(now.getHours())}:${pad2(now.getMinutes())}`);
+      startCloudAutoSync();
+    } catch (err) {
+      console.error("Initial cloud sync failed:", err);
+      setCloudStatus("error", "ซิงก์เริ่มต้นไม่สำเร็จ");
+      showToast(`เชื่อมต่อ Supabase ไม่สำเร็จ: ${err?.message || ""}`, "error");
+    }
+  }
+
   // ---------- Application State ----------
   let state = loadState();
   let activeTab = "dashboard";
@@ -404,6 +553,10 @@
     btnRestoreJson: document.getElementById("btnRestoreJson"),
     btnLoadSampleData: document.getElementById("btnLoadSampleData"),
     btnResetAllData: document.getElementById("btnResetAllData"),
+    btnPushLocalToCloud: document.getElementById("btnPushLocalToCloud"),
+    cloudSyncStatus: document.getElementById("cloudSyncStatus"),
+    cloudSyncText: document.getElementById("cloudSyncText"),
+    btnSyncCloudNow: document.getElementById("btnSyncCloudNow"),
 
     // Modal
     txModal: document.getElementById("txModal"),
@@ -1502,10 +1655,13 @@
   }
 
   async function refreshFilesCache() {
+    if (window.SupabaseSync && window.SupabaseSync.isConnected()) return;
     if (!window.FilesDB) return;
     try {
       filesCache = await window.FilesDB.listAllFiles();
-      renderAll();
+      if (!(window.SupabaseSync && window.SupabaseSync.isConnected())) {
+        renderAll();
+      }
     } catch (err) {
       console.warn("FilesDB unavailable:", err);
     }
@@ -1522,11 +1678,28 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  async function resolveFileRecordWithBlob(fileId) {
+    let record = filesCache.find((f) => f.id === fileId) || null;
+    if (record && record.blob) return record;
+    if (record && !record.blob && window.SupabaseSync && window.SupabaseSync.isConnected()) {
+      try {
+        record.blob = await window.SupabaseSync.fetchFileBlob(record.id, record.mimeType);
+        return record;
+      } catch (err) {
+        console.warn("Fetch cloud file blob failed:", err);
+      }
+    }
+    if (window.FilesDB) {
+      const localRec = await window.FilesDB.getFile(fileId);
+      if (localRec && localRec.blob) return localRec;
+    }
+    return record;
+  }
+
   async function openFilePreviewById(fileId) {
-    if (!window.FilesDB) return;
-    const record = await window.FilesDB.getFile(fileId);
+    const record = await resolveFileRecordWithBlob(fileId);
     if (!record || !record.blob) {
-      showToast("ไม่พบไฟล์ในคลัง", "error");
+      showToast("ไม่พบไฟล์ในคลังหรือโหลดไฟล์ไม่สำเร็จ", "error");
       return;
     }
     if (previewObjectUrl) {
@@ -1608,7 +1781,7 @@
         }
         return true;
       })
-      .sort((a, b) => (b.uploadedAt || "").localeCompare(a.uploadedAt || ""));
+      .sort((a, b) => (b.createdAt || b.uploadedAt || "").localeCompare(a.createdAt || a.uploadedAt || ""));
 
     if (filtered.length === 0) {
       el.workFilesBody.innerHTML = `<tr><td colspan="6" class="empty-state">ยังไม่มีไฟล์งานที่ตรงกับเงื่อนไข</td></tr>`;
@@ -2310,23 +2483,24 @@
 
   async function buildPortableWorkBundleJson() {
     const attachments = [];
-    if (window.FilesDB) {
-      const all = await window.FilesDB.listAllFiles();
-      for (const f of all) {
-        if (!f.blob) continue;
-        const dataUrl = await window.FilesDB.blobToDataUrl(f.blob);
-        attachments.push({
-          id: f.id,
-          name: f.name,
-          mimeType: f.mimeType,
-          size: f.size,
-          txId: f.txId || "",
-          category: f.category || "other",
-          note: f.note || "",
-          uploadedAt: f.uploadedAt || "",
-          dataUrl
-        });
-      }
+    const sourceList = filesCache.length
+      ? filesCache
+      : (window.FilesDB ? await window.FilesDB.listAllFiles() : []);
+    for (const f of sourceList) {
+      const resolved = f.blob ? f : await resolveFileRecordWithBlob(f.id);
+      if (!resolved || !resolved.blob || !window.FilesDB) continue;
+      const dataUrl = await window.FilesDB.blobToDataUrl(resolved.blob);
+      attachments.push({
+        id: resolved.id,
+        name: resolved.name,
+        mimeType: resolved.mimeType,
+        size: resolved.size,
+        txId: resolved.txId || "",
+        category: resolved.category || "other",
+        note: resolved.note || "",
+        uploadedAt: resolved.uploadedAt || "",
+        dataUrl
+      });
     }
     return JSON.stringify({ ...state, attachments }, null, 2);
   }
@@ -2371,6 +2545,7 @@
       }
       filesCache = await window.FilesDB.listAllFiles();
     }
+    await cloudExec(() => window.SupabaseSync.replaceAllCloudData(state, filesCache), "นำเข้าข้อมูลขึ้น Supabase ไม่สำเร็จ");
     renderAll();
     return true;
   }
@@ -3120,13 +3295,15 @@
 
     saveState();
 
+    const uploadedCloudFiles = [];
     if (window.FilesDB) {
       for (const delId of pendingDeleteFileIds) {
         await window.FilesDB.deleteFile(delId);
       }
       for (const f of pendingTxFiles) {
-        await window.FilesDB.saveFile({
-          id: uid("file"),
+        const fid = uid("file");
+        const rec = {
+          id: fid,
           name: f.name,
           mimeType: f.type || "application/octet-stream",
           size: f.size,
@@ -3135,9 +3312,32 @@
           note: `${record.docNo || ""} ${getTxPrimaryPerson(record)}`.trim(),
           uploadedAt: nowStampThai(),
           blob: f
-        });
+        };
+        await window.FilesDB.saveFile(rec);
+        uploadedCloudFiles.push(rec);
       }
       filesCache = await window.FilesDB.listAllFiles();
+    }
+
+    if (window.SupabaseSync && window.SupabaseSync.isConnected()) {
+      await cloudExec(async () => {
+        const fundObj = state.funds.find((f) => f.id === fundId);
+        if (fundObj) await window.SupabaseSync.upsertFund(fundObj);
+        await window.SupabaseSync.upsertTransaction(record);
+        for (const delId of pendingDeleteFileIds) {
+          await window.SupabaseSync.deleteFileRecord(delId);
+        }
+        for (const rec of uploadedCloudFiles) {
+          await window.SupabaseSync.uploadFileRecord({
+            id: rec.id,
+            txId: recordId,
+            file: rec.blob,
+            category: rec.category,
+            note: rec.note
+          });
+        }
+      }, "บันทึกรายการขึ้น Supabase ไม่สำเร็จ");
+      await syncFromCloud({ silent: true });
     }
 
     closeTxModal();
@@ -3217,6 +3417,10 @@
         await window.FilesDB.deleteFilesByTx(id);
         filesCache = await window.FilesDB.listAllFiles();
       }
+      await cloudExec(() => window.SupabaseSync.deleteTransaction(id), "ลบรายการบน Supabase ไม่สำเร็จ");
+      if (window.SupabaseSync && window.SupabaseSync.isConnected()) {
+        filesCache = filesCache.filter((f) => f.txId !== id);
+      }
       renderAll();
       showToast("ลบรายการเรียบร้อย");
     }
@@ -3277,7 +3481,7 @@
     }
   });
 
-  el.barcodeResultContainer.addEventListener("click", (e) => {
+  el.barcodeResultContainer.addEventListener("click", async (e) => {
     const verifyBtn = e.target.closest("button[data-barcode-verify]");
     const unverifyBtn = e.target.closest("button[data-barcode-unverify]");
     const slipBtn = e.target.closest("button[data-barcode-show-slip]");
@@ -3322,6 +3526,7 @@
       if (!tx) return;
       tx.verifiedAt = nowStampThai();
       saveState();
+      await cloudExec(() => window.SupabaseSync.upsertTransaction(tx), "อัปเดตสถานะเช็คไม่สำเร็จ");
       spawnDollarBurst(verifyBtn);
       lookupBarcodePayload(lastBarcodeLookupQuery || tx.docNo || tx.id, false);
       showToast("ยืนยันเช็ค / รับเงินเรียบร้อยแล้ว");
@@ -3330,6 +3535,7 @@
       if (!tx) return;
       tx.verifiedAt = "";
       saveState();
+      await cloudExec(() => window.SupabaseSync.upsertTransaction(tx), "ยกเลิกสถานะเช็คไม่สำเร็จ");
       lookupBarcodePayload(lastBarcodeLookupQuery || tx.docNo || tx.id, false);
       showToast("ยกเลิกสถานะการเช็คแล้ว");
     } else if (slipBtn) {
@@ -3433,8 +3639,9 @@
     }
     const category = el.workFileCategory.value;
     const note = el.workFileNote.value.trim();
+    const newRecords = [];
     for (const f of pendingWorkFiles) {
-      await window.FilesDB.saveFile({
+      const rec = {
         id: uid("file"),
         name: f.name,
         mimeType: f.type || "application/octet-stream",
@@ -3444,15 +3651,32 @@
         note,
         uploadedAt: nowStampThai(),
         blob: f
-      });
+      };
+      await window.FilesDB.saveFile(rec);
+      newRecords.push(rec);
     }
     const count = pendingWorkFiles.length;
     pendingWorkFiles = [];
     el.workFileInput.value = "";
     el.workFileNote.value = "";
     el.workFileSelectedInfo.textContent = "";
-    filesCache = await window.FilesDB.listAllFiles();
-    renderFilesTab();
+    if (window.SupabaseSync && window.SupabaseSync.isConnected()) {
+      await cloudExec(async () => {
+        for (const rec of newRecords) {
+          await window.SupabaseSync.uploadFileRecord({
+            id: rec.id,
+            txId: null,
+            file: rec.blob,
+            category: rec.category,
+            note: rec.note
+          });
+        }
+      }, "อัปโหลดไฟล์ขึ้น Supabase ไม่สำเร็จ");
+      await syncFromCloud({ silent: true });
+    } else {
+      filesCache = await window.FilesDB.listAllFiles();
+      renderFilesTab();
+    }
     showToast(`เก็บไฟล์งานเข้าคลังเรียบร้อย (${count} ไฟล์)`);
   });
 
@@ -3467,14 +3691,16 @@
     if (viewBtn) {
       openFilePreviewById(viewBtn.dataset.fileView);
     } else if (dlBtn) {
-      const rec = await window.FilesDB.getFile(dlBtn.dataset.fileDl);
+      const rec = await resolveFileRecordWithBlob(dlBtn.dataset.fileDl);
       if (rec && rec.blob) triggerBlobDownload(rec.blob, rec.name);
+      else showToast("ไม่สามารถดาวน์โหลดไฟล์ได้", "error");
     } else if (delBtn) {
       const id = delBtn.dataset.fileDel;
       const target = filesCache.find((f) => f.id === id);
       if (!confirm(`ยืนยันลบไฟล์ "${target ? target.name : ""}" ออกจากคลัง?`)) return;
-      await window.FilesDB.deleteFile(id);
-      filesCache = await window.FilesDB.listAllFiles();
+      if (window.FilesDB) await window.FilesDB.deleteFile(id);
+      await cloudExec(() => window.SupabaseSync.deleteFileRecord(id), "ลบไฟล์บน Supabase ไม่สำเร็จ");
+      filesCache = filesCache.filter((f) => f.id !== id);
       renderFilesTab();
       showToast("ลบไฟล์เรียบร้อย");
     }
@@ -3492,16 +3718,17 @@
   });
 
   // Settings Forms
-  el.officeForm.addEventListener("submit", (e) => {
+  el.officeForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     state.officeName = el.settingOfficeName.value.trim() || "ระบบบัญชีทุนการศึกษา";
     state.orgSub = el.settingOrgSub.value.trim();
     saveState();
+    await cloudExec(() => window.SupabaseSync.saveSettings(state.officeName, state.orgSub), "บันทึกข้อมูลสำนักงานไม่สำเร็จ");
     renderAll();
     showToast("บันทึกข้อมูลสำนักงานแล้ว");
   });
 
-  el.addFundForm.addEventListener("submit", (e) => {
+  el.addFundForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = el.newFundName.value.trim();
     if (!name) return;
@@ -3509,9 +3736,11 @@
       showToast("มีชื่อทุนการศึกษานี้อยู่แล้ว", "error");
       return;
     }
-    state.funds.push({ id: uid("fund"), name });
+    const newFund = { id: uid("fund"), name };
+    state.funds.push(newFund);
     el.newFundName.value = "";
     saveState();
+    await cloudExec(() => window.SupabaseSync.upsertFund(newFund), "เพิ่มทุนบน Supabase ไม่สำเร็จ");
     renderAll();
     showToast("เพิ่มรายชื่อทุนเรียบร้อย");
   });
@@ -3539,24 +3768,32 @@
 
     state.funds = state.funds.filter((f) => f.id !== id);
     saveState();
+    await cloudExec(async () => {
+      for (const tx of linkedTxs) {
+        await window.SupabaseSync.deleteTransaction(tx.id);
+      }
+      await window.SupabaseSync.deleteFund(id);
+    }, "ลบทุนบน Supabase ไม่สำเร็จ");
     renderAll();
     showToast(linkedTxs.length > 0 ? `ลบทุนและรายการที่เกี่ยวข้อง ${linkedTxs.length} รายการแล้ว` : "ลบรายชื่อทุนแล้ว");
   });
 
-  el.addAccountForm.addEventListener("submit", (e) => {
+  el.addAccountForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = el.newAccName.value.trim();
     const openingBalance = round2(Number(el.newAccOpening.value) || 0);
     if (!name) return;
-    state.accounts.push({ id: uid("acc"), name, openingBalance });
+    const newAcc = { id: uid("acc"), name, openingBalance };
+    state.accounts.push(newAcc);
     el.newAccName.value = "";
     el.newAccOpening.value = "0";
     saveState();
+    await cloudExec(() => window.SupabaseSync.upsertAccount(newAcc), "เพิ่มบัญชีบน Supabase ไม่สำเร็จ");
     renderAll();
     showToast("เพิ่มบัญชีรับ-จ่ายเงินแล้ว");
   });
 
-  el.accountsManageList.addEventListener("click", (e) => {
+  el.accountsManageList.addEventListener("click", async (e) => {
     const btn = e.target.closest("button[data-del-acc]");
     if (!btn) return;
     const id = btn.dataset.delAcc;
@@ -3580,6 +3817,12 @@
 
     state.accounts = state.accounts.filter((a) => a.id !== id);
     saveState();
+    await cloudExec(async () => {
+      for (const tx of linkedTxs) {
+        await window.SupabaseSync.upsertTransaction(tx);
+      }
+      await window.SupabaseSync.deleteAccount(id);
+    }, "ลบบัญชีบน Supabase ไม่สำเร็จ");
     renderAll();
     showToast("ลบบัญชีเรียบร้อย");
   });
@@ -3613,6 +3856,7 @@
       await window.FilesDB.clearAllFiles();
       filesCache = [];
     }
+    await cloudExec(() => window.SupabaseSync.replaceAllCloudData(state, []), "บันทึกข้อมูลตัวอย่างขึ้น Supabase ไม่สำเร็จ");
     renderAll();
     showToast("โหลดข้อมูลตัวอย่างเรียบร้อย");
   });
@@ -3625,14 +3869,40 @@
       await window.FilesDB.clearAllFiles();
       filesCache = [];
     }
+    await cloudExec(() => window.SupabaseSync.replaceAllCloudData(state, []), "ล้างข้อมูลบน Supabase ไม่สำเร็จ");
     renderAll();
     showToast("ล้างข้อมูลทั้งหมดแล้ว");
   });
 
+  if (el.btnSyncCloudNow) {
+    el.btnSyncCloudNow.addEventListener("click", () => syncFromCloud({ silent: false }));
+  }
+
+  if (el.btnPushLocalToCloud) {
+    el.btnPushLocalToCloud.addEventListener("click", async () => {
+      const ok = await pushLocalStateToCloud({ confirmFirst: true });
+      if (ok) showToast("ส่งข้อมูลขึ้น Supabase เรียบร้อยแล้ว");
+    });
+  }
+
+  window.addEventListener("focus", () => {
+    if (window.SupabaseSync && window.SupabaseSync.isConnected()) {
+      syncFromCloud({ silent: true });
+    }
+  });
+
   function lockAppScreen() {
     try {
-      sessionStorage.removeItem(AUTH_SESSION_KEY);
+      sessionStorage.removeItem(AUTH_PIN_KEY);
     } catch {}
+    if (cloudPollTimer) {
+      clearInterval(cloudPollTimer);
+      cloudPollTimer = null;
+    }
+    if (window.SupabaseSync) {
+      window.SupabaseSync.disconnect();
+    }
+    setCloudStatus("offline", "ล็อกหน้าจอแล้ว");
     if (!el.authLockOverlay) return;
     closeMobileSidebar();
     el.authPasswordInput.value = "";
@@ -3643,15 +3913,46 @@
     showToast("ล็อกหน้าจอเรียบร้อย");
   }
 
-  function initAuthLock() {
+  function showLockError(msg) {
+    el.authLockError.textContent = msg;
+    el.authLockError.classList.remove("hidden");
+    const card = el.authLockOverlay.querySelector(".auth-lock-card");
+    if (card) {
+      card.classList.remove("shake");
+      void card.offsetWidth;
+      card.classList.add("shake");
+    }
+  }
+
+  function hideLockOverlaySmoothly() {
+    el.authLockError.classList.add("hidden");
+    el.authLockOverlay.classList.add("unlocking");
+    setTimeout(() => {
+      el.authLockOverlay.classList.add("hidden");
+      el.authLockOverlay.classList.remove("unlocking");
+      el.authPasswordInput.value = "";
+      el.authPasswordInput.type = "password";
+    }, 220);
+  }
+
+  async function initAuthLock() {
     if (!el.authLockOverlay || !el.authLockForm) return;
-    let isUnlocked = false;
+    const submitBtn = el.authLockForm.querySelector(".auth-submit-btn");
+
+    let savedPin = "";
     try {
-      isUnlocked = sessionStorage.getItem(AUTH_SESSION_KEY) === "1";
+      savedPin = sessionStorage.getItem(AUTH_PIN_KEY) || "";
     } catch {}
 
-    if (isUnlocked) {
-      el.authLockOverlay.classList.add("hidden");
+    if (savedPin && window.SupabaseSync) {
+      const res = await window.SupabaseSync.verifyAndConnect(savedPin);
+      if (res.ok) {
+        el.authLockOverlay.classList.add("hidden");
+        await syncAfterUnlock();
+      } else {
+        el.authLockOverlay.classList.remove("hidden");
+        setTimeout(() => el.authPasswordInput.focus(), 80);
+      }
     } else {
       el.authLockOverlay.classList.remove("hidden");
       setTimeout(() => el.authPasswordInput.focus(), 80);
@@ -3667,31 +3968,46 @@
       el.authLockError.classList.add("hidden");
     });
 
-    el.authLockForm.addEventListener("submit", (e) => {
+    el.authLockForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const entered = (el.authPasswordInput.value || "").trim();
-      if (entered === ACCESS_PASSCODE) {
+      if (!entered) {
+        showLockError("กรุณากรอกรหัสผ่าน");
+        el.authPasswordInput.focus();
+        return;
+      }
+
+      if (!window.SupabaseSync) {
+        showLockError("ไม่พบตัวเชื่อมต่อ Supabase กรุณารีเฟรชหน้าเว็บ");
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "กำลังตรวจสอบกับฐานข้อมูล...";
+      }
+
+      const res = await window.SupabaseSync.verifyAndConnect(entered);
+
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "เข้าใช้งานระบบ";
+      }
+
+      if (res.ok) {
         try {
-          sessionStorage.setItem(AUTH_SESSION_KEY, "1");
+          sessionStorage.setItem(AUTH_PIN_KEY, entered);
         } catch {}
-        el.authLockError.classList.add("hidden");
-        el.authLockOverlay.classList.add("unlocking");
-        setTimeout(() => {
-          el.authLockOverlay.classList.add("hidden");
-          el.authLockOverlay.classList.remove("unlocking");
-          el.authPasswordInput.value = "";
-          el.authPasswordInput.type = "password";
-          spawnDollarBurst();
-          showToast("เข้าสู่ระบบเรียบร้อยแล้ว");
-        }, 220);
+        hideLockOverlaySmoothly();
+        await syncAfterUnlock();
+        spawnDollarBurst();
+        showToast("เข้าสู่ระบบและเชื่อมต่อ Supabase เรียบร้อย");
+      } else if (res.reason === "schema_not_ready") {
+        showLockError("ยังไม่ได้สร้างตารางใน Supabase กรุณานำไฟล์ supabase_schema.sql ไปวางรันใน SQL Editor ก่อน 1 ครั้ง");
+      } else if (res.reason === "no_sdk" || res.reason === "network_or_rpc") {
+        showLockError("ไม่สามารถติดต่อ Supabase ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่");
       } else {
-        el.authLockError.classList.remove("hidden");
-        const card = el.authLockOverlay.querySelector(".auth-lock-card");
-        if (card) {
-          card.classList.remove("shake");
-          void card.offsetWidth;
-          card.classList.add("shake");
-        }
+        showLockError("รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง");
         el.authPasswordInput.select();
         el.authPasswordInput.focus();
       }
