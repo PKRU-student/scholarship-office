@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบบัญชีทุนการศึกษา</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="floatingCurrencyLayer" class="floating-currency-layer" aria-hidden="true"></div>
+
+  <!-- Password Lock Screen -->
+  <div id="authLockOverlay" class="auth-lock-overlay" role="dialog" aria-modal="true" aria-labelledby="authLockTitle">
+    <div class="auth-lock-card">
+      <div class="auth-lock-icon" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <h2 id="authLockTitle" class="auth-lock-title">ระบบบัญชีทุนการศึกษา</h2>
+      <p class="auth-lock-sub">กรุณากรอกรหัสผ่านเพื่อเข้าใช้งานระบบ</p>
+      <form id="authLockForm" class="auth-lock-form" autocomplete="off">
+        <div class="auth-input-wrap">
+          <input id="authPasswordInput" type="password" inputmode="numeric" class="input-control input-lg auth-password-input" placeholder="กรอกรหัสผ่าน" required autofocus />
+          <button id="btnToggleLockPw" class="auth-eye-btn" type="button" aria-label="แสดงหรือซ่อนรหัสผ่าน">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div id="authLockError" class="auth-lock-error hidden" role="alert">รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง</div>
+        <button type="submit" class="btn btn-primary btn-full auth-submit-btn">เข้าใช้งานระบบ</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-name" id="sidebarOfficeName">ระบบบัญชีทุนการศึกษา</div>
+          <div class="brand-sub" id="sidebarOrgSub">สำนักงานฝ่ายทุนการศึกษา</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">เมนูใช้งาน</div>
+      <nav class="nav-menu" aria-label="เมนูหลัก">
+        <button class="nav-item active" data-tab="dashboard" type="button">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+          <span>หน้าแรก / ภาพรวม</span>
+        </button>
+        <button class="nav-item" data-tab="transactions" type="button">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h8"/><path d="M8 11h6"/></svg>
+          <span>บันทึกรับ-จ่าย</span>
+        </button>
+        <button class="nav-item" data-tab="people" type="button">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>สรุปผู้ให้ทุน &amp; ยอดแต่ละทุน</span>
+        </button>
+        <button class="nav-item" data-tab="report" type="button">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>ออกรายงานแต่ละทุน</span>
+        </button>
+        <button class="nav-item" data-tab="barcode" type="button">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>
+          <span>ยิงบาร์โค้ดเช็คข้อมูล</span>
+        </button>
+        <button class="nav-item" data-tab="files" type="button">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+          <span>เก็บไฟล์เอกสาร</span>
+        </button>
+        <button class="nav-item" data-tab="settings" type="button">
+          <svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>ตั้งค่าและสำรองข้อมูล</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-accounts">
+        <div class="sidebar-section-title">ยอดเงินคงเหลือตามบัญชี</div>
+        <div id="sidebarAccountsList" class="account-mini-list"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="btnSaveWorkFile" class="btn btn-sidebar-primary btn-full" type="button">
+          <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span>บันทึกไฟล์งานเก็บไว้</span>
+        </button>
+        <button id="btnOpenWorkFile" class="btn btn-sidebar-ghost btn-full" type="button">
+          <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
+          <span>เปิดไฟล์งานเดิม</span>
+        </button>
+        <button id="btnLockApp" class="btn btn-sidebar-ghost btn-full" type="button">
+          <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>ล็อกหน้าจอ</span>
+        </button>
+        <button id="btnExportPdfQuick" class="hidden" type="button"></button>
+        <button id="btnExportCsvQuick" class="hidden" type="button"></button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btnMobileMenu" class="btn-icon-only mobile-only" type="button" aria-label="เปิดเมนู">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div>
+            <h1 id="pageTitle" class="page-title">ภาพรวมกองทุนการศึกษา</h1>
+            <p id="pageSubtitle" class="page-subtitle">ติดตามยอดเงินทุนที่ได้รับ การจ่ายทุนให้นักศึกษา และยอดคงเหลือในสำนักงาน</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="period-bar">
+            <select id="periodPreset" class="input-select" aria-label="เลือกช่วงเวลา">
+              <option value="all">ช่วงเวลา: ทั้งหมด</option>
+              <option value="this_month">เดือนนี้</option>
+              <option value="last_month">เดือนที่แล้ว</option>
+              <option value="this_quarter">ไตรมาสนี้</option>
+              <option value="this_year">ปีนี้</option>
+              <option value="custom">กำหนดช่วงวันที่</option>
+            </select>
+            <div id="customDateRange" class="custom-dates hidden">
+              <input type="date" id="globalStartDate" class="input-control input-sm" aria-label="วันที่เริ่มต้น" />
+              <span class="date-sep">ถึง</span>
+              <input type="date" id="globalEndDate" class="input-control input-sm" aria-label="วันที่สิ้นสุด" />
+            </div>
+          </div>
+
+          <div class="topbar-btn-group">
+            <button id="btnNewDonorIn" class="btn btn-income" type="button">
+              <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>รับเงินทุน</span>
+            </button>
+            <button id="btnNewStudentOut" class="btn btn-expense" type="button">
+              <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>จ่ายทุนการศึกษา</span>
+            </button>
+            <button id="btnQuickBarcodeTab" class="btn btn-outline" type="button">
+              <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>
+              <span>ยิงบาร์โค้ด</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Sample Data Banner -->
+      <div id="sampleBanner" class="banner hidden">
+        <div class="banner-text">
+          <strong>โหมดข้อมูลตัวอย่าง</strong> — สามารถทดลองบันทึกและตรวจเช็คได้ทันที หรือกดล้างข้อมูลตัวอย่างเพื่อเริ่มใช้งานจริง
+        </div>
+        <div class="banner-actions">
+          <button id="btnClearSample" class="btn btn-sm btn-outline" type="button">ล้างข้อมูลตัวอย่าง</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: DASHBOARD -->
+      <main id="tab-dashboard" class="tab-content active">
+        <section class="kpi-grid" aria-label="สรุปตัวเลขสำคัญ">
+          <article class="kpi-card kpi-card-income">
+            <div class="kpi-top">
+              <div class="kpi-icon-chip chip-income" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+              </div>
+              <span class="kpi-badge badge-green" id="kpiDonorCount">0 ราย</span>
+            </div>
+            <div class="kpi-label">เงินทุนรับเข้าทั้งหมด</div>
+            <div class="kpi-value" id="kpiIncome">฿0.00</div>
+            <div class="kpi-foot" id="kpiIncomeSub">จากผู้ให้ทุนในช่วงเวลาที่เลือก</div>
+          </article>
+
+          <article class="kpi-card kpi-card-expense">
+            <div class="kpi-top">
+              <div class="kpi-icon-chip chip-expense" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              </div>
+              <span class="kpi-badge badge-red" id="kpiStudentCount">0 ทุน</span>
+            </div>
+            <div class="kpi-label">ยอดจ่ายทุนออกทั้งหมด</div>
+            <div class="kpi-value" id="kpiStudentOut">฿0.00</div>
+            <div class="kpi-foot" id="kpiStudentSub">รวม 0 รายการจ่ายทุน</div>
+          </article>
+
+          <article class="kpi-card kpi-card-balance">
+            <div class="kpi-top">
+              <div class="kpi-icon-chip chip-blue" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+              </div>
+              <span class="kpi-badge badge-blue" id="kpiPeriodNetBadge">พร้อมจ่าย</span>
+            </div>
+            <div class="kpi-label">เงินทุนคงเหลือในสำนักงาน</div>
+            <div class="kpi-value" id="kpiTotalBalance">฿0.00</div>
+            <div class="kpi-foot" id="kpiBalanceSub">ส่วนต่างรับ-จ่ายช่วงนี้ ฿0.00</div>
+          </article>
+        </section>
+
+        <section class="charts-grid">
+          <article class="card chart-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">ความเคลื่อนไหวเงินทุนรายเดือน</h2>
+                <p class="card-desc">เปรียบเทียบยอดรับเงินทุนและยอดจ่ายทุน 6 เดือนล่าสุด</p>
+              </div>
+              <div class="legend-inline">
+                <span class="legend-dot dot-income"></span><span>รับเงินทุน</span>
+                <span class="legend-dot dot-expense"></span><span>จ่ายทุน/ค่าใช้จ่าย</span>
+              </div>
+            </div>
+            <div id="monthlyChartWrap" class="chart-wrap"></div>
+          </article>
+
+          <article class="card chart-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">สัดส่วนการจ่ายทุนแยกตามกองทุน</h2>
+                <p class="card-desc">ยอดจ่ายให้นักศึกษาและค่าดำเนินการในช่วงเวลาที่เลือก</p>
+              </div>
+            </div>
+            <div id="fundBreakdownWrap" class="category-breakdown-wrap"></div>
+          </article>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">รายการรับ-จ่ายทุนล่าสุด</h2>
+              <p class="card-desc">แสดง 8 รายการล่าสุดในช่วงเวลาที่เลือก</p>
+            </div>
+            <button id="btnViewAllTx" class="btn btn-sm btn-outline" type="button">ดูทะเบียนทั้งหมด</button>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>วันที่</th>
+                  <th>เลขที่เอกสาร</th>
+                  <th>ประเภท</th>
+                  <th>ผู้ให้ทุน / รายละเอียดการจ่าย</th>
+                  <th>ชื่อทุนการศึกษา</th>
+                  <th>บัญชี</th>
+                  <th class="text-right">จำนวนเงิน</th>
+                </tr>
+              </thead>
+              <tbody id="recentTxBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- TAB 2: TRANSACTIONS LEDGER -->
+      <main id="tab-transactions" class="tab-content">
+        <section class="card filter-card">
+          <div class="filters-grid">
+            <div class="filter-field filter-search">
+              <label for="filterSearch">ค้นหา</label>
+              <input id="filterSearch" class="input-control" type="search" placeholder="ชื่อทุน, ชื่อผู้ให้ทุน, รายละเอียดการจ่าย, เลขที่เอกสาร..." />
+            </div>
+            <div class="filter-field">
+              <label for="filterType">ประเภทรายการ</label>
+              <select id="filterType" class="input-select">
+                <option value="all">ทั้งหมด</option>
+                <option value="donor_in">รับเงินทุน (ผู้ให้ทุน)</option>
+                <option value="student_out">จ่ายทุนการศึกษา</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="filterFund">ชื่อทุนการศึกษา</label>
+              <select id="filterFund" class="input-select">
+                <option value="all">ทุกทุนการศึกษา</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="filterAccount">บัญชีรับ-จ่าย</label>
+              <select id="filterAccount" class="input-select">
+                <option value="all">ทุกบัญชี</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="filterVerified">สถานะเช็ค</label>
+              <select id="filterVerified" class="input-select">
+                <option value="all">ทุกสถานะ</option>
+                <option value="verified">เช็คแล้ว</option>
+                <option value="unverified">รอเช็ค</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="filterSort">เรียงลำดับ</label>
+              <select id="filterSort" class="input-select">
+                <option value="date_desc">วันที่ล่าสุดก่อน</option>
+                <option value="date_asc">วันที่เก่าสุดก่อน</option>
+                <option value="amount_desc">ยอดเงินมากสุดก่อน</option>
+                <option value="amount_asc">ยอดเงินน้อยสุดก่อน</option>
+              </select>
+            </div>
+            <div class="filter-actions">
+              <button id="btnResetFilters" class="btn btn-outline btn-sm" type="button">รีเซ็ตตัวกรอง</button>
+              <button id="btnExportFilteredPdf" class="btn btn-outline btn-sm" type="button">ดาวน์โหลดไฟล์ PDF</button>
+              <button id="btnExportFilteredCsv" class="btn btn-primary btn-sm" type="button">ส่งออก Excel (.csv)</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="ledger-summary-bar">
+            <span>พบ <strong id="filteredCount">0</strong> รายการ</span>
+            <span>รับเงินทุน: <strong class="text-income" id="filteredIncome">฿0.00</strong></span>
+            <span>จ่ายทุนออก: <strong class="text-expense" id="filteredStudentOut">฿0.00</strong></span>
+            <span>สุทธิ (ช่วงที่กรอง): <strong id="filteredNet">฿0.00</strong></span>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table ledger-table">
+              <thead>
+                <tr>
+                  <th>วันที่ / เลขที่</th>
+                  <th>ประเภท</th>
+                  <th>ผู้ให้ทุน / รายละเอียดการจ่ายทุน</th>
+                  <th>ชื่อทุน / บัญชี</th>
+                  <th>สถานะ</th>
+                  <th class="text-right">จำนวนเงิน</th>
+                  <th class="text-center">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="ledgerTxBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- TAB 3: DONORS & SCHOLARSHIP BALANCES -->
+      <main id="tab-people" class="tab-content">
+        <div class="people-toolbar">
+          <div class="people-search-wrap">
+            <input id="peopleSearch" class="input-control" type="search" placeholder="ค้นหาชื่อผู้ให้ทุน หรือ ชื่อทุนการศึกษา..." />
+          </div>
+          <div class="btn-row">
+            <button id="btnExportPeoplePdf" class="btn btn-outline btn-sm" type="button">ดาวน์โหลดไฟล์ PDF</button>
+            <button id="btnExportDonorsCsv" class="btn btn-outline btn-sm" type="button">สรุปผู้ให้ทุน (.csv)</button>
+            <button id="btnExportStudentsCsv" class="btn btn-primary btn-sm" type="button">สรุปยอดรับ-จ่ายแต่ละทุน (.csv)</button>
+          </div>
+        </div>
+
+        <div class="people-grid">
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">สรุปยอดตามผู้ให้ทุน (ใครให้มากี่บาท)</h2>
+                <p class="card-desc" id="donorsSummarySub">รวมผู้ให้ทุนทั้งหมดในช่วงเวลาที่เลือก</p>
+              </div>
+              <span class="kpi-badge badge-green" id="donorsTotalBadge">฿0.00</span>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ชื่อผู้ให้ทุน / องค์กร</th>
+                    <th class="text-center">ครั้ง</th>
+                    <th>ทุนที่สนับสนุน</th>
+                    <th>ล่าสุดเมื่อ</th>
+                    <th class="text-right">ยอดให้ทุนรวม</th>
+                  </tr>
+                </thead>
+                <tbody id="donorsSummaryBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">สรุปยอดรับ-จ่ายแยกตามชื่อทุน (จ่ายไปเท่าไหร่ / เหลือเท่าไหร่)</h2>
+                <p class="card-desc" id="studentsSummarySub">เปรียบเทียบยอดรับเข้ากับยอดจ่ายออกของแต่ละทุน</p>
+              </div>
+              <span class="kpi-badge badge-red" id="studentsTotalBadge">฿0.00</span>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ชื่อทุนการศึกษา</th>
+                    <th class="text-right">รับเข้า</th>
+                    <th class="text-right">จ่ายออก</th>
+                    <th class="text-right">คงเหลือ</th>
+                    <th class="text-center">บาร์โค้ด</th>
+                  </tr>
+                </thead>
+                <tbody id="studentsSummaryBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- TAB 3B: BARCODE SCANNER & VERIFICATION -->
+      <main id="tab-barcode" class="tab-content">
+        <div class="barcode-grid">
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">สแกน / ยิงบาร์โค้ดตรวจเช็คข้อมูล</h2>
+                <p class="card-desc">รองรับเครื่องยิงบาร์โค้ด USB/Bluetooth, กล้องเว็บแคม และอัปโหลดรูปภาพ</p>
+              </div>
+            </div>
+
+            <form id="barcodeManualForm" class="barcode-scan-input-row">
+              <input
+                id="barcodeCodeInput"
+                class="input-control input-lg"
+                type="text"
+                autocomplete="off"
+                placeholder="ยิงบาร์โค้ด หรือพิมพ์เลขที่เอกสาร / ชื่อทุนการศึกษา"
+              />
+              <button class="btn btn-primary" type="submit">ตรวจเช็ค</button>
+            </form>
+            <p class="muted-text" style="margin-top:6px;">
+              หากใช้เครื่องยิงบาร์โค้ด USB ให้คลิกที่ช่องด้านบนแล้วยิงได้เลย ระบบจะค้นหาข้อมูลอัตโนมัติ
+            </p>
+
+            <div class="barcode-camera-controls">
+              <button id="btnStartCamera" class="btn btn-income btn-sm" type="button">
+                <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                <span>เปิดกล้องสแกนบาร์โค้ด</span>
+              </button>
+              <button id="btnStopCamera" class="btn btn-outline btn-sm hidden" type="button">ปิดกล้อง</button>
+              <label class="btn btn-outline btn-sm barcode-upload-btn" for="barcodeImageUpload">
+                <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span>สแกนจากไฟล์รูปบาร์โค้ด</span>
+                <input id="barcodeImageUpload" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+
+            <div id="barcodeCameraStatus" class="barcode-status-note hidden"></div>
+            <div id="barcodeVideoWrap" class="barcode-video-wrap hidden">
+              <video id="barcodeVideo" playsinline muted autoplay></video>
+              <div class="barcode-scan-frame" aria-hidden="true"></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">ผลการตรวจเช็คข้อมูล</h2>
+                <p class="card-desc">รายละเอียดผู้ให้ทุน นักศึกษา ไฟล์แนบ และสถานะการยืนยันรับเงิน</p>
+              </div>
+            </div>
+            <div id="barcodeResultContainer">
+              <div class="empty-state">
+                พร้อมตรวจเช็ค — ยิงบาร์โค้ดใบสำคัญรับ-จ่าย หรือรหัสนักศึกษาเพื่อดูข้อมูล
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">ประวัติการยิงบาร์โค้ดตรวจเช็คล่าสุด</h2>
+              <p class="card-desc">แสดง 10 รายการล่าสุดที่ตรวจสอบในเซสชันนี้</p>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>เวลาที่เช็ค</th>
+                  <th>รหัสที่ยิง</th>
+                  <th>ผลการค้นหา</th>
+                  <th>ชื่อผู้ให้ทุน / นักศึกษา</th>
+                  <th class="text-right">จำนวนเงิน</th>
+                </tr>
+              </thead>
+              <tbody id="barcodeHistoryBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- TAB 3C: WORK FILES REPOSITORY -->
+      <main id="tab-files" class="tab-content">
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">อัปโหลดและจัดเก็บไฟล์งานสำนักงาน</h2>
+              <p class="card-desc">เก็บไฟล์เอกสารประกอบทุน สลิปโอนเงิน ใบสำคัญ ไฟล์รายชื่อนักศึกษา PDF, Excel หรือ Word</p>
+            </div>
+            <span class="kpi-badge badge-blue" id="filesTotalBadge">0 ไฟล์ (0 KB)</span>
+          </div>
+
+          <form id="workFileUploadForm" class="files-upload-box">
+            <div id="filesDropZone" class="files-drop-zone">
+              <div class="files-drop-icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <div class="files-drop-title">ลากไฟล์มาวางที่นี่ หรือกดเลือกไฟล์จากเครื่อง</div>
+              <div class="files-drop-sub">รองรับ PDF, รูปภาพ (JPG/PNG), Excel, Word และเอกสารอื่นๆ (เลือกได้หลายไฟล์พร้อมกัน)</div>
+              <label class="btn btn-outline btn-sm" for="workFileInput" style="margin-top:10px; cursor:pointer;">
+                เลือกไฟล์จากเครื่อง
+                <input id="workFileInput" type="file" multiple class="hidden" />
+              </label>
+              <div id="workFileSelectedInfo" class="muted-text" style="margin-top:6px;"></div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="workFileCategory">หมวดหมู่ไฟล์งาน</label>
+                <select id="workFileCategory" class="input-select">
+                  <option value="slip">สลิปโอนเงิน / ใบเสร็จ</option>
+                  <option value="student_list">รายชื่อ / เอกสารนักศึกษา</option>
+                  <option value="project">ประกาศ / เอกสารโครงการทุน</option>
+                  <option value="other">ไฟล์งานสำนักงาน / อื่นๆ</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="workFileNote">คำอธิบาย / หมายเหตุไฟล์</label>
+                <input id="workFileNote" class="input-control" type="text" placeholder="ระบุคำอธิบายหรือหมายเหตุไฟล์" />
+              </div>
+            </div>
+
+            <div class="btn-row" style="justify-content:flex-end;">
+              <button class="btn btn-primary" type="submit">บันทึกไฟล์เข้าคลังงาน</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">รายการไฟล์งานทั้งหมด</h2>
+              <p class="card-desc">รวมไฟล์งานในคลัง และไฟล์หลักฐานที่แนบไว้ในแต่ละรายการรับ-จ่าย</p>
+            </div>
+            <div class="btn-row">
+              <input id="filesSearchInput" class="input-control input-sm" style="width:220px;" type="search" placeholder="ค้นหาชื่อไฟล์, หมายเหตุ, เลขที่เอกสาร..." />
+              <select id="filesFilterCategory" class="input-select input-sm" style="width:auto;">
+                <option value="all">ทุกหมวดหมู่</option>
+                <option value="slip">สลิปโอนเงิน / ใบเสร็จ</option>
+                <option value="student_list">รายชื่อ / เอกสารนักศึกษา</option>
+                <option value="project">ประกาศ / เอกสารโครงการทุน</option>
+                <option value="other">ไฟล์งานสำนักงาน / อื่นๆ</option>
+                <option value="tx_linked">เฉพาะไฟล์แนบในรายการรับ-จ่าย</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ชื่อไฟล์</th>
+                  <th>หมวดหมู่</th>
+                  <th>เชื่อมโยงรายการ</th>
+                  <th>ขนาด</th>
+                  <th>วันที่เก็บ</th>
+                  <th class="text-center">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="workFilesBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- TAB 4: PER-SCHOLARSHIP REPORT -->
+      <main id="tab-report" class="tab-content">
+        <section class="card no-print">
+          <div class="report-controls-bar">
+            <div class="report-select-group">
+              <label for="reportFundSelect" class="report-select-label">เลือกรายการทุนการศึกษาที่ต้องการออกรายงาน</label>
+              <select id="reportFundSelect" class="input-select input-lg-select">
+                <option value="all">ทุกทุนการศึกษา (แยกแสดงทีละทุน)</option>
+              </select>
+            </div>
+            <div class="pnl-actions">
+              <button id="btnExportReportCsv" class="btn btn-outline" type="button">ส่งออก Excel (.csv)</button>
+              <button id="btnDownloadReportPdf" class="btn btn-primary" type="button">ดาวน์โหลดไฟล์ PDF</button>
+              <button id="btnPrintReport" class="btn btn-outline" type="button">พิมพ์ออกกระดาษ</button>
+            </div>
+          </div>
+          <p class="muted-text" style="margin-top:8px;">
+            เลือกรายการทุนด้านบนเพื่อดูยอดรับจากผู้ให้ทุน ยอดจ่ายออก และยอดคงเหลือ แล้วกด "ดาวน์โหลดไฟล์ PDF" เพื่อบันทึกเป็นไฟล์ .pdf ได้ทันทีโดยไม่ต้องสั่งพิมพ์
+          </p>
+        </section>
+
+        <section class="card pnl-sheet" id="reportSheet">
+          <div class="pnl-header">
+            <div class="pnl-company" id="reportOfficeName">ระบบบัญชีทุนการศึกษา</div>
+            <div class="pnl-taxid" id="reportOrgSub">มหาวิทยาลัย</div>
+            <h2 class="pnl-title" id="reportMainTitle">รายงานบัญชีแยกตามรายการทุนการศึกษา</h2>
+            <div class="pnl-period" id="reportPeriodLabel">ช่วงเวลา: -</div>
+          </div>
+
+          <div id="reportBody" class="pnl-body"></div>
+        </section>
+      </main>
+
+      <!-- TAB 5: SETTINGS & DATA -->
+      <main id="tab-settings" class="tab-content">
+        <div class="settings-grid">
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">ข้อมูลสำนักงาน / หัวรายงาน</h2>
+            </div>
+            <form id="officeForm" class="stack-form">
+              <div class="form-group">
+                <label for="settingOfficeName">ชื่อสำนักงาน / ระบบ</label>
+                <input id="settingOfficeName" class="input-control" type="text" required placeholder="ระบุชื่อสำนักงานหรือหน่วยงาน" />
+              </div>
+              <div class="form-group">
+                <label for="settingOrgSub">ชื่อมหาวิทยาลัย / คณะ / เบอร์ติดต่อ</label>
+                <input id="settingOrgSub" class="input-control" type="text" placeholder="ระบุชื่อมหาวิทยาลัย คณะ หรือเบอร์ติดต่อ" />
+              </div>
+              <button class="btn btn-primary" type="submit">บันทึกข้อมูลสำนักงาน</button>
+            </form>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">ส่งออก สำรอง และกู้คืนไฟล์งาน</h2>
+            </div>
+            <div class="stack-form">
+              <p class="muted-text">
+                ข้อมูลบัญชีและไฟล์แนบทั้งหมดถูกบันทึกอัตโนมัติในเครื่องนี้ สามารถบันทึกเป็นไฟล์ <code>.json</code> เพื่อย้ายเครื่องหรือเก็บสำรองได้
+              </p>
+              <div class="btn-row">
+                <button id="btnExportCsvAll" class="btn btn-outline" type="button">ส่งออก Excel (.csv) ทั้งหมด</button>
+                <button id="btnBackupJson" class="btn btn-primary" type="button">บันทึกไฟล์งาน (.json)</button>
+              </div>
+              <div class="divider"></div>
+              <div class="form-group">
+                <label for="importJsonFile">กู้คืนข้อมูลจากไฟล์งาน (.json)</label>
+                <div class="btn-row">
+                  <input id="importJsonFile" type="file" accept=".json,application/json" class="input-control" />
+                  <button id="btnRestoreJson" class="btn btn-outline" type="button">นำเข้าไฟล์งาน</button>
+                </div>
+              </div>
+              <div class="divider"></div>
+              <div class="btn-row">
+                <button id="btnLoadSampleData" class="btn btn-outline btn-sm" type="button">โหลดข้อมูลตัวอย่าง</button>
+                <button id="btnResetAllData" class="btn btn-danger-outline btn-sm" type="button">ล้างข้อมูลทั้งหมด</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">รายชื่อทุนการศึกษาที่บันทึกไว้</h2>
+            </div>
+            <form id="addFundForm" class="inline-add-form">
+              <input id="newFundName" class="input-control" type="text" required placeholder="พิมพ์เพิ่มชื่อทุนการศึกษาใหม่..." />
+              <button class="btn btn-primary btn-sm" type="submit">เพิ่มทุน</button>
+            </form>
+            <div id="fundsManageList" class="manage-list"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">จัดการบัญชีรับ-จ่ายเงินของสำนักงาน</h2>
+            </div>
+            <form id="addAccountForm" class="inline-add-form">
+              <input id="newAccName" class="input-control" type="text" required placeholder="ระบุชื่อบัญชีรับ-จ่ายเงิน" />
+              <input id="newAccOpening" class="input-control input-num" type="number" step="0.01" value="0" placeholder="ยอดยกมา" aria-label="ยอดยกมา" />
+              <button class="btn btn-primary btn-sm" type="submit">เพิ่มบัญชี</button>
+            </form>
+            <div id="accountsManageList" class="manage-list"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Transaction Modal -->
+  <div id="txModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="txModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="txModalTitle">บันทึกรายการทุน</h2>
+        <button id="btnCloseTxModal" class="btn-icon-only" type="button" aria-label="ปิดหน้าต่าง">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <form id="txForm" class="modal-body">
+        <input type="hidden" id="txId" />
+
+        <div class="type-toggle-2" role="radiogroup" aria-label="ประเภทรายการ">
+          <button type="button" class="type-btn active-income" data-type="donor_in" id="typeBtnDonorIn">
+            รับเงินทุน
+          </button>
+          <button type="button" class="type-btn" data-type="student_out" id="typeBtnStudentOut">
+            จ่ายทุนการศึกษา
+          </button>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="txDate">วันที่ *</label>
+            <input id="txDate" type="date" class="input-control" required />
+          </div>
+          <div class="form-group">
+            <label for="txDocNo">เลขที่เอกสาร / ใบสำคัญรับ-จ่าย</label>
+            <div class="input-with-btn">
+              <input id="txDocNo" type="text" class="input-control" placeholder="ระบุเลขที่เอกสาร" />
+              <button id="btnAutoDocNo" type="button" class="btn btn-outline btn-xs" title="สร้างเลขที่เอกสารอัตโนมัติ">สร้างเลข</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="txFundInput" id="txFundLabel">ชื่อทุนการศึกษา *</label>
+            <select id="txFundSelect" class="input-select hidden" aria-label="เลือกชื่อทุนการศึกษาจากรายรับ"></select>
+            <input
+              id="txFundInput"
+              type="text"
+              class="input-control"
+              list="txFundSuggestions"
+              required
+              placeholder="พิมพ์ชื่อทุนการศึกษา"
+            />
+            <datalist id="txFundSuggestions"></datalist>
+          </div>
+          <div class="form-group">
+            <label for="txAccount">บัญชีรับ-จ่ายเงิน *</label>
+            <select id="txAccount" class="input-select" required></select>
+          </div>
+        </div>
+
+        <!-- Donor In Fields -->
+        <div id="donorFields" class="conditional-fields">
+          <div class="form-group">
+            <label for="txDonorName">ชื่อผู้ให้ทุน / องค์กร / บริษัท *</label>
+            <input id="txDonorName" type="text" class="input-control" placeholder="ระบุชื่อผู้ให้ทุน / องค์กร / บริษัท" />
+          </div>
+          <div class="form-group">
+            <label for="txDonorDetail">รายละเอียดโครงการ / เงื่อนไขทุน (ถ้ามี)</label>
+            <input id="txDonorDetail" type="text" class="input-control" placeholder="ระบุรายละเอียดโครงการหรือเงื่อนไขทุน" />
+          </div>
+        </div>
+
+        <!-- Disbursement Out Fields (Consolidated by Scholarship) -->
+        <div id="studentFields" class="conditional-fields hidden">
+          <div id="txFundBalanceHint" class="fund-balance-hint hidden"></div>
+          <div class="form-group">
+            <label for="txDisburseTitle">รายละเอียดการจ่ายทุน (ระบุรวมทีเดียว)</label>
+            <input id="txDisburseTitle" type="text" class="input-control" placeholder="ระบุรายละเอียดการจ่ายทุน (เว้นว่างได้)" />
+          </div>
+          <div class="form-group">
+            <label for="txDisburseNote">จำนวนผู้รับ / ภาคเรียน (ถ้ามี)</label>
+            <input id="txDisburseNote" type="text" class="input-control" placeholder="ระบุจำนวนผู้รับหรือภาคเรียน" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="txAmount">จำนวนเงิน (บาท) *</label>
+            <input id="txAmount" type="number" step="0.01" min="0.01" class="input-control input-lg" required placeholder="0.00" />
+          </div>
+          <div class="form-group">
+            <label for="txNote">หมายเหตุ / เลขที่อ้างอิงโอนเงิน</label>
+            <input id="txNote" type="text" class="input-control" placeholder="ระบุหมายเหตุหรือเลขที่อ้างอิง" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="txFilesInput">แนบไฟล์หลักฐาน / สลิปโอนเงิน / เอกสาร (ถ้ามี)</label>
+          <input id="txFilesInput" type="file" multiple class="input-control" />
+          <div id="txAttachedFilesList" class="attached-files-list"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btnCancelTxModal" type="button" class="btn btn-outline">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveTx">บันทึกรายการ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Barcode Slip Modal -->
+  <div id="barcodeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="barcodeModalTitle">
+    <div class="modal-card barcode-modal-card">
+      <div class="modal-header no-print">
+        <h2 id="barcodeModalTitle">บาร์โค้ดตรวจเช็คข้อมูล</h2>
+        <button id="btnCloseBarcodeModal" class="btn-icon-only" type="button" aria-label="ปิดหน้าต่าง">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body barcode-slip-body" id="barcodeSlipArea">
+        <div class="barcode-slip-office" id="barcodeSlipOffice">ระบบบัญชีทุนการศึกษา</div>
+        <div class="barcode-slip-badge" id="barcodeSlipBadge">ใบสำคัญ</div>
+        <div class="barcode-canvas-box">
+          <canvas id="barcodeSlipCanvas"></canvas>
+        </div>
+        <div class="barcode-slip-details" id="barcodeSlipDetails"></div>
+      </div>
+      <div class="modal-footer no-print" style="padding: 14px 20px;">
+        <button id="btnDownloadBarcodePng" class="btn btn-outline btn-sm" type="button">บันทึกรูป (.png)</button>
+        <button id="btnDownloadBarcodePdf" class="btn btn-primary btn-sm" type="button">ดาวน์โหลดไฟล์ PDF</button>
+        <button id="btnPrintBarcodeSlip" class="btn btn-outline btn-sm" type="button">พิมพ์</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- File Preview Modal -->
+  <div id="filePreviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="filePreviewTitle">
+    <div class="modal-card file-preview-card">
+      <div class="modal-header">
+        <h2 id="filePreviewTitle">ดูไฟล์เอกสาร</h2>
+        <button id="btnCloseFilePreview" class="btn-icon-only" type="button" aria-label="ปิดหน้าต่าง">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="filePreviewBody"></div>
+      <div class="modal-footer" style="padding: 14px 20px;">
+        <button id="btnDownloadPreviewFile" class="btn btn-primary" type="button">ดาวน์โหลดไฟล์นี้</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated Formal A4 PDF Print Container -->
+  <section id="pdfPrintSheet" class="pdf-print-sheet" aria-hidden="true"></section>
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- Mobile Sidebar Overlay -->
+  <div id="sidebarOverlay" class="sidebar-overlay hidden"></div>
+
+  <script defer src="barcode.js"></script>
+  <script defer src="files_db.js"></script>
+  <script defer src="pdf_export.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
